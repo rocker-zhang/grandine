@@ -4992,9 +4992,13 @@ impl<P: Preset, S: Storage<P>> Store<P, S> {
                 previous.differences.pending += current.differences.pending;
             }
 
-            if previous.differences.pending != 0 {
+            // Apply full/empty changes to the voted block even when pending cancels to zero.
+            // This handles the case where a validator changes payload_present for the same block
+            if previous.differences.non_zero() {
                 propagated_and_dissolved_differences.push(previous.apply_from_start());
+            }
 
+            if previous.differences.pending != 0 {
                 let segment = &self.unfinalized[&segment_id];
 
                 if let Some(parent) = self.parent_location(segment) {
