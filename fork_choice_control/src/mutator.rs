@@ -2916,6 +2916,33 @@ where
             return Ok(());
         }
 
+        // A block's parent may become orphaned while block is being processed.
+        // The fork choice store is not designed to accommodate blocks like that.
+        let parent_root = block.message().parent_root();
+
+        if !self.store.contains_block(parent_root) {
+            debug_with_peers!(
+                "block's parent was orphaned while being processed \
+                 (block_root: {block_root:?}, parent_root: {parent_root:?}, \
+                  origin: {origin:?})",
+            );
+            trace_with_peers!(
+                "block's parent was orphaned while being processed \
+                 (block_root: {block_root:?}, block: {block:?}, parent_root: {parent_root:?}, \
+                  origin: {origin:?})",
+            );
+
+            let (gossip_id, sender) = origin.split();
+
+            if let Some(gossip_id) = gossip_id {
+                self.send_to_p2p(P2pMessage::Ignore(gossip_id));
+            }
+
+            reply_block_validation_result_to_http_api(sender, Ok(ValidationOutcome::Ignore(false)));
+
+            return Ok(());
+        }
+
         debug_with_peers!("block accepted (block_root: {block_root:?}, origin: {origin:?})");
         trace_with_peers!(
             "block accepted (block_root: {block_root:?}, block: {block:?}, origin: {origin:?})"
