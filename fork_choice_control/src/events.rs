@@ -25,7 +25,9 @@ use types::{
         primitives::{BlobIndex, KzgCommitment, VersionedHash},
     },
     fulu::primitives::ColumnIndex,
-    gloas::containers::{PayloadAttestationMessage, SignedExecutionPayloadBid},
+    gloas::containers::{
+        PayloadAttestationMessage, SignedExecutionPayloadBid, SignedProposerPreferences,
+    },
     nonstandard::Phase,
     phase0::{
         containers::{Checkpoint, ProposerSlashing, SignedVoluntaryExit},
@@ -58,6 +60,7 @@ pub enum Topic {
     Head,
     PayloadAttestation,
     PayloadAttributes,
+    ProposerPreferences,
     ProposerSlashing,
     VoluntaryExit,
 }
@@ -79,6 +82,7 @@ pub enum Event<P: Preset> {
     Head(HeadEvent),
     PayloadAttestation(PayloadAttestationEvent),
     PayloadAttributes(PayloadAttributesEvent),
+    ProposerPreferences(ProposerPreferencesEvent),
     ProposerSlashing(Box<ProposerSlashing>),
     VoluntaryExit(Box<SignedVoluntaryExit>),
 }
@@ -102,6 +106,7 @@ impl<P: Preset> Event<P> {
             Self::Head(_) => Topic::Head,
             Self::PayloadAttestation(_) => Topic::PayloadAttestation,
             Self::PayloadAttributes(_) => Topic::PayloadAttributes,
+            Self::ProposerPreferences(_) => Topic::ProposerPreferences,
             Self::ProposerSlashing(_) => Topic::ProposerSlashing,
             Self::VoluntaryExit(_) => Topic::VoluntaryExit,
         }
@@ -126,6 +131,7 @@ pub struct EventChannels<P: Preset> {
     pub heads: Sender<Event<P>>,
     pub payload_attestations: Sender<Event<P>>,
     pub payload_attributes: Sender<Event<P>>,
+    pub proposer_preferences: Sender<Event<P>>,
     pub proposer_slashings: Sender<Event<P>>,
     pub voluntary_exits: Sender<Event<P>>,
     // See <https://github.com/grandinetech/grandine/issues/254> for rationale
@@ -157,6 +163,7 @@ impl<P: Preset> EventChannels<P> {
             heads: broadcast::channel(max_events).0,
             payload_attestations: broadcast::channel(max_events).0,
             payload_attributes: broadcast::channel(max_events).0,
+            proposer_preferences: broadcast::channel(max_events).0,
             proposer_slashings: broadcast::channel(max_events).0,
             voluntary_exits: broadcast::channel(max_events).0,
             optimistic_reorgs: SccHashMap::default(),
@@ -181,6 +188,7 @@ impl<P: Preset> EventChannels<P> {
             Topic::Head => &self.heads,
             Topic::PayloadAttestation => &self.payload_attestations,
             Topic::PayloadAttributes => &self.payload_attributes,
+            Topic::ProposerPreferences => &self.proposer_preferences,
             Topic::ProposerSlashing => &self.proposer_slashings,
             Topic::VoluntaryExit => &self.voluntary_exits,
         }
@@ -359,6 +367,17 @@ impl<P: Preset> EventChannels<P> {
         }
     }
 
+    pub fn send_proposer_preferences_event(
+        &self,
+        phase: Phase,
+        signed_preferences: Arc<SignedProposerPreferences>,
+    ) {
+        if let Err(error) = self.send_proposer_preferences_event_internal(phase, signed_preferences)
+        {
+            warn_with_peers!("unable to send proposer preferences event: {error}");
+        }
+    }
+
     pub fn send_proposer_slashing_event(&self, proposer_slashing: ProposerSlashing) {
         if let Err(error) = self.send_proposer_slashing_event_internal(proposer_slashing) {
             warn_with_peers!("unable to send proposer slashing event: {error}");
@@ -532,6 +551,22 @@ impl<P: Preset> EventChannels<P> {
                 data: payload_bid,
             });
             self.execution_payload_bids.send(event)?;
+        }
+
+        Ok(())
+    }
+
+    fn send_proposer_preferences_event_internal(
+        &self,
+        phase: Phase,
+        signed_preferences: Arc<SignedProposerPreferences>,
+    ) -> Result<()> {
+        if self.proposer_preferences.receiver_count() > 0 {
+            let event = Event::ProposerPreferences(ProposerPreferencesEvent {
+                version: phase,
+                data: signed_preferences,
+            });
+            self.proposer_preferences.send(event)?;
         }
 
         Ok(())
@@ -840,6 +875,12 @@ impl PayloadAttestationEvent {
 pub struct ExecutionPayloadBidEvent<P: Preset> {
     pub version: Phase,
     pub data: Arc<SignedExecutionPayloadBid<P>>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ProposerPreferencesEvent {
+    pub version: Phase,
+    pub data: Arc<SignedProposerPreferences>,
 }
 
 #[derive(Clone, Debug, Serialize)]

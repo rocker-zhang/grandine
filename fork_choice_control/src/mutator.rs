@@ -2493,7 +2493,11 @@ where
 
                 reply_to_http_api(sender, Ok(ValidationOutcome::Accept));
 
-                // TODO: send proposer preferences event once https://github.com/ethereum/beacon-APIs/pull/593 merges
+                self.event_channels.send_proposer_preferences_event(
+                    self.store.head().block.phase(),
+                    signed_preferences.clone_arc(),
+                );
+
                 self.store_mut()
                     .apply_proposer_preferences(signed_preferences);
 
