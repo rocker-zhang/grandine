@@ -17,6 +17,11 @@ public static class GrandineUtils
 {
     private static readonly ExactSizeArrayPool<Withdrawal> WithdrawalPool = new (1);
 
+    public static void SetLogger(ILogger logger)
+    {
+        WithdrawalPool.SetLogger(logger);
+    }
+
     public static byte[][] TransactionsToBytes(in CVec_CTransaction transactions)
     {
         var span = transactions.AsSpan();

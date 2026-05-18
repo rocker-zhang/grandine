@@ -35,6 +35,7 @@ public class GrandinePlugin(IGrandineConfig grandineConfig) : INethermindPlugin
     {
         this.api = nethermindApi;
         this.logger = nethermindApi.LogManager.GetClassLogger();
+        GrandineUtils.SetLogger(this.logger);
         this.logger.Info("Initializing grandine plugin...");
 
         var configInterface = typeof(IGrandineConfig);

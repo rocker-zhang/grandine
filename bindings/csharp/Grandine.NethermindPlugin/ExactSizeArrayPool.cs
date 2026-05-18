@@ -7,19 +7,30 @@ namespace Grandine.NethermindPlugin;
 using System;
 using System.Collections.Concurrent;
 
+using Nethermind.Logging;
+
 public class ExactSizeArrayPool<T>
 {
     private readonly ConcurrentDictionary<int, ConcurrentBag<T[]>> pools;
     private readonly int maxArraysPerSize;
+    private ILogger? logger;
 
-    public ExactSizeArrayPool(int maxArraysPerSize = 10)
+    public ExactSizeArrayPool(int maxArraysPerSize = 10, ILogger? logger = null)
     {
         this.pools = new ConcurrentDictionary<int, ConcurrentBag<T[]>>();
         this.maxArraysPerSize = maxArraysPerSize;
+        this.logger = logger;
+    }
+
+    public void SetLogger(ILogger logger)
+    {
+        this.logger = logger;
     }
 
     public T[] Rent(int exactSize)
     {
+        this.logger?.Info($"Rent requested {exactSize} items for {typeof(T).Name}. Total pooled items: {this.TotalPooledItems()}");
+
         if (exactSize <= 0)
         {
             throw new ArgumentException("Size must be positive", nameof(exactSize));
@@ -59,5 +70,17 @@ public class ExactSizeArrayPool<T>
     public void Clear()
     {
         this.pools.Clear();
+    }
+
+    private long TotalPooledItems()
+    {
+        long total = 0;
+
+        foreach ((int arraySize, ConcurrentBag<T[]> pool) in this.pools)
+        {
+            total += (long)arraySize * pool.Count;
+        }
+
+        return total;
     }
 }
